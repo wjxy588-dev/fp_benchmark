@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgentBench · 智能体评测平台</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">⚖️ AgentBench <span class="tag">智能体评测平台</span></div>
+  <nav class="tabs">
+    <button class="tab active" data-page="dashboard">概览</button>
+    <button class="tab" data-page="datasets">数据集</button>
+    <button class="tab" data-page="agents">Agent</button>
+    <button class="tab" data-page="newrun">发起评测</button>
+    <button class="tab" data-page="runs">运行与结果</button>
+    <button class="tab" data-page="compare">对比分析</button>
+  </nav>
+</header>
+
+<main id="app">
+  <!-- 概览 -->
+  <section class="page active" id="page-dashboard">
+    <h2>平台概览</h2>
+    <div class="cards" id="stat-cards"></div>
+    <h3>最近评测运行</h3>
+    <div id="recent-runs"></div>
+  </section>
+
+  <!-- 数据集 -->
+  <section class="page" id="page-datasets">
+    <h2>数据集管理</h2>
+    <div class="panel">
+      <h3>新建数据集</h3>
+      <div class="form-row">
+        <input id="ds-name" placeholder="数据集名称，如 gaia-mini">
+        <input id="ds-desc" placeholder="描述（可选）" style="flex:2">
+        <button class="btn primary" onclick="createDataset()">创建</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>已有数据集</h3>
+      <div id="dataset-list"></div>
+    </div>
+    <div class="panel" id="case-panel" style="display:none">
+      <h3 id="case-panel-title"></h3>
+      <div class="form-row">
+        <textarea id="bulk-cases" rows="6" style="flex:1" placeholder='批量添加用例，每行一个 JSON：
+{"input":"法国的首都是哪里？","expected":"巴黎","tags":["知识问答"],"judge_rubric":"回答出巴黎即可"}'></textarea>
+      </div>
+      <button class="btn primary" onclick="bulkAddCases()">批量导入</button>
+      <div id="case-list" style="margin-top:16px"></div>
+    </div>
+  </section>
+
+  <!-- Agent -->
+  <section class="page" id="page-agents">
+    <h2>被测 Agent 管理</h2>
+    <div class="panel">
+      <h3>注册 Agent</h3>
+      <div class="form-row">
+        <input id="ag-name" placeholder="名称，如 my-agent-v1">
+        <select id="ag-type">
+          <option value="http">HTTP 接口</option>
+          <option value="demo">内置 Demo Agent</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <textarea id="ag-config" rows="4" style="flex:1" placeholder='HTTP Agent 配置：
+{"endpoint":"http://localhost:9000/chat","headers":{},"timeout_s":120}
+响应需含 output 字段，可选 trajectory / usage / tool_calls'></textarea>
+      </div>
+      <button class="btn primary" onclick="createAgent()">注册</button>
+    </div>
+    <div class="panel">
+      <h3>已注册 Agent</h3>
+      <div id="agent-list"></div>
+    </div>
+  </section>
+
+  <!-- 发起评测 -->
+  <section class="page" id="page-newrun">
+    <h2>发起评测</h2>
+    <div class="panel">
+      <div class="form-row"><label>运行名称</label><input id="run-name" placeholder="如 baseline-v1"></div>
+      <div class="form-row"><label>数据集</label><select id="run-dataset"></select></div>
+      <div class="form-row"><label>Agent</label><select id="run-agent"></select></div>
+      <div class="form-row"><label>评分器</label><div id="run-evaluators" class="checks"></div></div>
+      <div class="form-row"><label>并发数</label><input id="run-concurrency" type="number" value="4" min="1" max="32" style="width:100px"></div>
+      <details class="panel-sub">
+        <summary>LLM-as-Judge 配置（可选，也可通过环境变量 JUDGE_API_KEY / JUDGE_BASE_URL / JUDGE_MODEL）</summary>
+        <div class="form-row"><label>Base URL</label><input id="judge-base" placeholder="https://api.openai.com/v1"></div>
+        <div class="form-row"><label>API Key</label><input id="judge-key" type="password" placeholder="sk-..."></div>
+        <div class="form-row"><label>模型</label><input id="judge-model" placeholder="gpt-4o-mini"></div>
+      </details>
+      <button class="btn primary" onclick="createRun()">开始评测</button>
+    </div>
+  </section>
+
+  <!-- 运行与结果 -->
+  <section class="page" id="page-runs">
+    <h2>评测运行</h2>
+    <div id="run-list"></div>
+    <div id="run-detail" style="display:none">
+      <h3 id="run-detail-title"></h3>
+      <div class="cards" id="run-summary-cards"></div>
+      <div class="chart-box"><canvas id="run-chart"></canvas></div>
+      <h4>结果明细（点击行查看轨迹 / 标注）</h4>
+      <div id="result-list"></div>
+    </div>
+  </section>
+
+  <!-- 对比 -->
+  <section class="page" id="page-compare">
+    <h2>运行对比</h2>
+    <div class="panel">
+      <div id="compare-select" class="checks"></div>
+      <button class="btn primary" onclick="doCompare()">对比选中运行</button>
+    </div>
+    <div id="compare-result"></div>
+  </section>
+</main>
+
+<!-- 结果详情弹窗 -->
+<div class="modal-mask" id="modal-mask" onclick="closeModal(event)">
+  <div class="modal" id="modal-body"></div>
+</div>
+
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
